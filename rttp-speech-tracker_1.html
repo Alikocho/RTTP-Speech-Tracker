@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTTP Speech Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Special+Elite&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1409;
+    --ink-faint: #4a3f2f;
+    --ink-ghost: #8a7a62;
+    --paper: #f5f0e8;
+    --paper-aged: #ede5d0;
+    --paper-shadow: #d4c9b0;
+    --rule: #c8b99a;
+    --accent: #8b1a1a;
+    --green: #2d6a2d;
+    --radius: 4px;
+    --shadow: 0 1px 4px rgba(26,20,9,.12), 0 0 0 0.5px var(--rule);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'Courier Prime', monospace;
+    background: #e8e0ce url("data:image/svg+xml,%3Csvg width='60' height='60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 30 H60 M30 0 V60' stroke='%23c8b99a' stroke-width='0.3' fill='none'/%3E%3C/svg%3E") repeat;
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px 16px 48px;
+  }
+
+  #app { width: 100%; max-width: 680px; }
+
+  .masthead {
+    text-align: center;
+    background: var(--paper);
+    border: 0.5px solid var(--rule);
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding: 14px 20px 10px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .masthead h1 { font-family: 'IM Fell English', serif; font-size: 22px; font-weight: 400; letter-spacing: .02em; }
+  .masthead .sub { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-ghost); margin-top: 3px; }
+  .masthead .credit { font-size: 10px; color: var(--ink-ghost); margin-top: 5px; font-family: 'Courier Prime', monospace; }
+
+  .session-bar {
+    background: var(--paper-aged);
+    border: 0.5px solid var(--rule);
+    border-top: none;
+    padding: 10px 14px;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .session-bar label { font-family: 'Special Elite', cursive; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; }
+  .session-bar input {
+    flex: 1; min-width: 120px;
+    padding: 5px 8px;
+    font-family: 'Courier Prime', monospace; font-size: 12px;
+    background: var(--paper);
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink); outline: none;
+  }
+  .session-bar input:focus { border-color: var(--ink-faint); }
+
+  .tab-bar {
+    display: flex;
+    background: var(--paper-aged);
+    border: 0.5px solid var(--rule); border-top: none;
+  }
+  .tab {
+    flex: 1; padding: 8px 6px;
+    font-family: 'Special Elite', cursive; font-size: 11px;
+    background: transparent; border: none; border-right: 0.5px solid var(--rule);
+    color: var(--ink-ghost); cursor: pointer; transition: all .15s; text-align: center;
+  }
+  .tab:last-child { border-right: none; }
+  .tab.active { background: var(--paper); color: var(--ink); font-weight: 700; }
+  .tab:hover:not(.active) { background: var(--paper-shadow); color: var(--ink-faint); }
+
+  .panel { display: none; background: var(--paper); border: 0.5px solid var(--rule); border-top: none; border-radius: 0 0 var(--radius) var(--radius); }
+  .panel.active { display: block; }
+
+  /* === RECORD PANEL === */
+  .rec-panel { padding: 18px 18px 20px; }
+  .sp-fields { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .sp-fields input {
+    flex: 1; min-width: 140px;
+    padding: 8px 10px;
+    font-family: 'Courier Prime', monospace; font-size: 13px;
+    background: var(--paper-aged);
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink); outline: none;
+  }
+  .sp-fields input:focus { border-color: var(--ink-faint); }
+
+  .rec-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .rec-btn {
+    padding: 9px 18px;
+    font-family: 'Special Elite', cursive; font-size: 12px; letter-spacing: .06em;
+    background: var(--ink); color: var(--paper);
+    border: none; border-radius: var(--radius); cursor: pointer;
+    transition: background .15s;
+    display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  .rec-btn.recording { background: var(--accent); animation: pulse-bg 1.2s infinite; }
+  @keyframes pulse-bg { 0%,100%{ opacity:1; } 50%{ opacity:.75; } }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  .rec-status { font-size: 11px; color: var(--ink-ghost); font-style: italic; }
+
+  .transcript-box {
+    width: 100%; min-height: 120px;
+    padding: 12px;
+    font-family: 'Courier Prime', monospace; font-size: 13px; line-height: 1.6;
+    background: var(--paper-aged);
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink); resize: vertical; outline: none; margin-bottom: 12px;
+  }
+  .transcript-box:focus { border-color: var(--ink-faint); }
+
+  .action-row { display: flex; gap: 8px; }
+  .btn-save {
+    flex: 1; padding: 10px;
+    font-family: 'Special Elite', cursive; font-size: 12px; letter-spacing: .08em;
+    background: var(--green); color: #fff;
+    border: none; border-radius: var(--radius); cursor: pointer; transition: opacity .15s;
+  }
+  .btn-save:hover { opacity: .85; }
+  .btn-clear {
+    padding: 10px 14px;
+    font-family: 'Special Elite', cursive; font-size: 12px;
+    background: transparent;
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink-ghost); cursor: pointer; transition: all .15s;
+  }
+  .btn-clear:hover { border-color: var(--ink-faint); color: var(--ink-faint); }
+
+  /* === ARCHIVE PANEL === */
+  .arch-panel { padding: 16px 18px 20px; }
+  .arch-controls { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .arch-controls input {
+    flex: 1; min-width: 140px;
+    padding: 6px 10px;
+    font-family: 'Courier Prime', monospace; font-size: 12px;
+    background: var(--paper-aged);
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink); outline: none;
+  }
+  .arch-controls input:focus { border-color: var(--ink-faint); }
+  .btn-export {
+    padding: 6px 14px;
+    font-family: 'Special Elite', cursive; font-size: 11px; letter-spacing: .07em;
+    background: transparent;
+    border: 0.5px solid var(--rule); border-radius: var(--radius);
+    color: var(--ink-faint); cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn-export:hover { border-color: var(--ink); color: var(--ink); }
+  .btn-export.danger:hover { border-color: var(--accent); color: var(--accent); }
+
+  .arch-empty { text-align: center; padding: 40px 20px; color: var(--ink-ghost); font-style: italic; font-size: 13px; }
+  .arch-list { display: flex; flex-direction: column; gap: 10px; }
+  .arch-entry { border: 0.5px solid var(--rule); border-radius: var(--radius); background: var(--paper-aged); overflow: hidden; }
+  .arch-entry-header {
+    padding: 8px 12px;
+    background: var(--paper-shadow);
+    border-bottom: 0.5px solid var(--rule);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  .arch-entry-meta { flex: 1; }
+  .arch-speaker { font-family: 'Special Elite', cursive; font-size: 12px; color: var(--ink); }
+  .arch-meta-row { font-size: 10px; color: var(--ink-ghost); margin-top: 1px; }
+  .arch-entry-body { padding: 10px 12px; }
+  .arch-preview { font-size: 12px; line-height: 1.65; color: var(--ink); margin-bottom: 6px; }
+  .arch-toggle {
+    font-family: 'Special Elite', cursive; font-size: 10px; letter-spacing: .07em;
+    background: none; border: none; color: var(--ink-ghost); cursor: pointer; padding: 0;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .arch-full { display: none; margin-top: 8px; padding: 8px 10px; background: var(--paper); border: 0.5px solid var(--rule); border-radius: var(--radius); font-size: 11px; line-height: 1.7; color: var(--ink-faint); white-space: pre-wrap; }
+  .arch-delete { font-size: 10px; font-family: 'Special Elite', cursive; background: none; border: none; color: var(--ink-ghost); cursor: pointer; padding: 2px 4px; flex-shrink: 0; }
+  .arch-delete:hover { color: var(--accent); }
+
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--ink); color: var(--paper);
+    font-family: 'Special Elite', cursive; font-size: 12px; letter-spacing: .07em;
+    padding: 10px 20px; border-radius: var(--radius);
+    transition: transform .3s; z-index: 999; pointer-events: none;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 500px) {
+    body { padding: 12px 8px 40px; }
+    .masthead h1 { font-size: 18px; }
+    .sp-fields { flex-direction: column; }
+    .action-row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="masthead">
+    <h1>RTTP Speech Tracker</h1>
+    <div class="sub" id="game-title-display">Reacting to the Past</div>
+    <div class="credit">© <span id="copy-year"></span> Alastair Kocho-Williams</div>
+  </div>
+
+  <div class="session-bar">
+    <label>Session / Section:</label>
+    <input type="text" id="session-label" placeholder="e.g. Section A, Period 3…" />
+    <label>Game:</label>
+    <input type="text" id="game-label" placeholder="e.g. July Crisis 1914" oninput="syncGame()" />
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab active" id="tab-record" onclick="setTab('record')">Record Speech</button>
+    <button class="tab" id="tab-archive" onclick="setTab('archive')">Archive (<span id="arch-count">0</span>)</button>
+  </div>
+
+  <!-- RECORD PANEL -->
+  <div class="panel active" id="panel-record">
+    <div class="rec-panel">
+      <div class="sp-fields">
+        <input type="text" id="sp-name" placeholder="Speaker name / role" />
+        <input type="text" id="sp-faction" placeholder="Faction / delegation" />
+        <input type="text" id="sp-game" placeholder="Game / scenario" />
+      </div>
+
+      <div class="rec-row">
+        <button class="rec-btn" id="rec-btn" onclick="toggleRecording()">
+          <span class="rec-dot"></span> Start Recording
+        </button>
+        <span class="rec-status" id="rec-status">Ready — or type / paste transcript below</span>
+      </div>
+
+      <textarea class="transcript-box" id="transcript-box" placeholder="Transcript appears here while recording, or type / paste a speech…"></textarea>
+
+      <div class="action-row">
+        <button class="btn-save" onclick="saveSpeech()">Save to Archive</button>
+        <button class="btn-clear" onclick="clearSpeech()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHIVE PANEL -->
+  <div class="panel" id="panel-archive">
+    <div class="arch-panel">
+      <div class="arch-controls">
+        <input type="text" id="arch-search" placeholder="Search speaker, faction, keywords…" oninput="renderArchive()" />
+        <button class="btn-export" onclick="exportCSV()">Export CSV</button>
+        <button class="btn-export" onclick="exportText()">Export Text</button>
+        <button class="btn-export danger" onclick="clearArchive()">Clear All</button>
+      </div>
+      <div id="arch-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let recognition = null;
+let isRecording = false;
+const STORAGE_KEY = 'rttp_speech_archive_v2';
+
+// ── ARCHIVE ───────────────────────────────────────────────────────────────
+function loadArchive() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveArchive(entries) { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }
+function addToArchive(entry) {
+  const entries = loadArchive();
+  entries.unshift({ ...entry, id: Date.now(), savedAt: new Date().toISOString() });
+  saveArchive(entries);
+  updateArchCount();
+}
+function deleteFromArchive(id) {
+  saveArchive(loadArchive().filter(e => e.id !== id));
+  updateArchCount();
+  renderArchive();
+}
+function updateArchCount() {
+  document.getElementById('arch-count').textContent = loadArchive().length;
+}
+
+updateArchCount();
+document.getElementById('copy-year').textContent = new Date().getFullYear();
+
+function syncGame() {
+  const v = document.getElementById('game-label').value.trim();
+  document.getElementById('game-title-display').textContent = v || 'Reacting to the Past';
+  document.getElementById('sp-game').value = v;
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────
+function setTab(t) {
+  ['record','archive'].forEach(n => {
+    document.getElementById('tab-'+n).classList.toggle('active', n===t);
+    document.getElementById('panel-'+n).classList.toggle('active', n===t);
+  });
+  if (t === 'archive') renderArchive();
+}
+
+// ── RECORDING ─────────────────────────────────────────────────────────────
+function toggleRecording() {
+  if (isRecording) stopRecording(); else startRecording();
+}
+
+function startRecording() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    toast('Speech recognition not available — try Chrome or Edge, or paste the transcript manually.');
+    return;
+  }
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+
+  const box = document.getElementById('transcript-box');
+  let finalText = box.value;
+
+  recognition.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += t + ' ';
+      else interim = t;
+    }
+    box.value = finalText + interim;
+  };
+  recognition.onerror = err => {
+    if (err.error !== 'no-speech') { toast('Mic error: ' + err.error); stopRecording(); }
+  };
+  recognition.onend = () => { if (isRecording) recognition.start(); };
+  recognition.start();
+  isRecording = true;
+
+  document.getElementById('rec-btn').innerHTML = '<span class="rec-dot"></span> Stop Recording';
+  document.getElementById('rec-btn').classList.add('recording');
+  document.getElementById('rec-status').textContent = 'Recording… speak clearly into the microphone';
+}
+
+function stopRecording() {
+  if (recognition) { recognition.onend = null; recognition.stop(); recognition = null; }
+  isRecording = false;
+  document.getElementById('rec-btn').innerHTML = '<span class="rec-dot"></span> Start Recording';
+  document.getElementById('rec-btn').classList.remove('recording');
+  document.getElementById('rec-status').textContent = 'Recording stopped — review transcript, then Save';
+}
+
+// ── SAVE / CLEAR ──────────────────────────────────────────────────────────
+function saveSpeech() {
+  if (isRecording) stopRecording();
+  const transcript = document.getElementById('transcript-box').value.trim();
+  if (!transcript) { toast('Nothing to save — add a transcript first.'); return; }
+
+  addToArchive({
+    speaker:  document.getElementById('sp-name').value.trim()    || 'Unknown Speaker',
+    faction:  document.getElementById('sp-faction').value.trim() || '',
+    game:     document.getElementById('sp-game').value.trim()    || document.getElementById('game-label').value.trim() || '',
+    session:  document.getElementById('session-label').value.trim() || 'Unnamed Session',
+    transcript
+  });
+  toast('Saved to archive ✓');
+  document.getElementById('transcript-box').value = '';
+  document.getElementById('sp-name').value = '';
+  document.getElementById('sp-faction').value = '';
+  document.getElementById('rec-status').textContent = 'Ready — or type / paste transcript below';
+}
+
+function clearSpeech() {
+  if (isRecording) stopRecording();
+  document.getElementById('transcript-box').value = '';
+  document.getElementById('rec-status').textContent = 'Ready — or type / paste transcript below';
+}
+
+// ── RENDER ARCHIVE ────────────────────────────────────────────────────────
+function renderArchive() {
+  const query = (document.getElementById('arch-search')?.value || '').toLowerCase();
+  let entries = loadArchive();
+  if (query) entries = entries.filter(e =>
+    [e.speaker, e.faction, e.game, e.session, e.transcript].some(f => f && f.toLowerCase().includes(query))
+  );
+  updateArchCount();
+  const el = document.getElementById('arch-list');
+  if (!entries.length) {
+    el.innerHTML = `<div class="arch-empty">No speeches archived yet${query ? ' matching that search' : ''}.</div>`;
+    return;
+  }
+  el.innerHTML = entries.map(e => {
+    const preview = e.transcript.length > 200 ? e.transcript.slice(0, 200).trimEnd() + '…' : e.transcript;
+    const hasMore = e.transcript.length > 200;
+    const speaker = [e.speaker, e.faction].filter(Boolean).join(' · ');
+    const meta = [e.game, e.session, new Date(e.savedAt).toLocaleDateString()].filter(Boolean).join(' · ');
+    return `
+    <div class="arch-entry">
+      <div class="arch-entry-header">
+        <div class="arch-entry-meta">
+          <div class="arch-speaker">${escHtml(speaker)}</div>
+          <div class="arch-meta-row">${escHtml(meta)}</div>
+        </div>
+        <button class="arch-delete" onclick="deleteFromArchive(${e.id})" title="Delete">✕</button>
+      </div>
+      <div class="arch-entry-body">
+        <div class="arch-preview">${escHtml(preview)}</div>
+        ${hasMore ? `
+          <button class="arch-toggle" onclick="toggleFull(${e.id}, this)">Show full transcript</button>
+          <div class="arch-full" id="af-${e.id}">${escHtml(e.transcript)}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleFull(id, btn) {
+  const el = document.getElementById('af-'+id);
+  const open = el.style.display === 'block';
+  el.style.display = open ? 'none' : 'block';
+  btn.textContent = open ? 'Show full transcript' : 'Hide transcript';
+}
+
+function clearArchive() {
+  if (!confirm('Delete all archived speeches? This cannot be undone.')) return;
+  saveArchive([]); updateArchCount(); renderArchive();
+}
+
+// ── EXPORT ────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const entries = loadArchive();
+  if (!entries.length) { toast('Archive is empty.'); return; }
+  const cols = ['savedAt','session','game','speaker','faction','transcript'];
+  const rows = [cols.join(','), ...entries.map(e =>
+    cols.map(c => '"' + String(e[c] ?? '').replace(/"/g, '""') + '"').join(',')
+  )];
+  download('rttp-speeches.csv', rows.join('\n'), 'text/csv');
+}
+
+function exportText() {
+  const entries = loadArchive();
+  if (!entries.length) { toast('Archive is empty.'); return; }
+  const out = entries.map(e =>
+    `${e.speaker}${e.faction ? ' · '+e.faction : ''}\n` +
+    `${[e.game, e.session, new Date(e.savedAt).toLocaleString()].filter(Boolean).join(' · ')}\n\n` +
+    e.transcript
+  ).join('\n\n' + '─'.repeat(45) + '\n\n');
+  download('rttp-speeches.txt', out, 'text/plain');
+}
+
+function download(filename, content, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = filename; a.click();
+}
+
+function escHtml(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
