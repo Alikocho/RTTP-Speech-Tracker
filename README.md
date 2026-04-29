@@ -2,7 +2,7 @@
 
 **© 2026 Alastair Kocho-Williams**
 
-A lightweight browser tool for recording, transcribing, and archiving student speeches in [Reacting to the Past](https://reacting.barnard.edu) classroom simulations.
+A lightweight browser tool for recording, transcribing, and archiving student speeches in [Reacting to the Past](https://reactingconsortium.org/) classroom simulations.
 
 ---
 
